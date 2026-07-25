@@ -2,8 +2,8 @@
 
 import { useEffect, useMemo, useState, useCallback } from 'react'
 import { useParams } from 'next/navigation'
-import { Hotel, RoomType, RoomAvailability, PriceOption } from '@/lib/types'
-import { coverPhoto, resolvePhoto } from '@/lib/photo'
+import { Hotel, RoomType, RoomAvailability, PriceOption, Review } from '@/lib/types'
+import { coverPhoto, resolvePhoto, visiblePhotos } from '@/lib/photo'
 import { getTheme, themeVars } from '@/lib/themes'
 
 function todayStr(offsetDays = 0) {
@@ -176,6 +176,13 @@ export default function GuestBookingPage() {
   const cover = coverPhoto(hotel.photos)
   const published = data?.published ?? false
 
+  // Everything gathered during onboarding, surfaced on the published page:
+  // description (Story step), rating/reviews (Google import), and the full
+  // photo set (gallery beyond the hero cover).
+  const gallery = visiblePhotos(hotel.photos).filter(p => p.id !== cover?.id)
+  const reviews = (hotel.reviews ?? []).filter(r => r.text?.trim())
+  const hasRating = Number.isFinite(hotel.rating) && hotel.rating > 0
+
   const hasCoords =
     Number.isFinite(hotel.lat) && Number.isFinite(hotel.lng) && (hotel.lat !== 0 || hotel.lng !== 0)
   const mapQuery = hasCoords ? `${hotel.lat},${hotel.lng} (${hotel.name})` : `${hotel.name} ${hotel.address}`
@@ -211,12 +218,49 @@ export default function GuestBookingPage() {
         <div className="absolute bottom-0 left-0 right-0 max-w-5xl mx-auto px-4 sm:px-6 pb-6">
           <h1 className="text-3xl font-bold text-white mb-1">{hotel.name}</h1>
           <p className="text-white/70 text-sm">{hotel.address}</p>
+          {hasRating && (
+            <div className="flex items-center gap-1.5 mt-2 text-sm text-white/90">
+              <span className="text-amber-400" aria-hidden>★</span>
+              <span className="font-semibold">{hotel.rating.toFixed(1)}</span>
+              {hotel.totalRatings > 0 && (
+                <span className="text-white/60">({hotel.totalRatings.toLocaleString('en-IN')} reviews)</span>
+              )}
+            </div>
+          )}
         </div>
       </div>
 
       <div className="max-w-5xl mx-auto px-4 sm:px-6 py-10 grid grid-cols-1 lg:grid-cols-3 gap-8">
         {/* Room selection */}
         <div className="lg:col-span-2 space-y-6">
+          {/* About — the property summary written during onboarding (Story step). */}
+          {hotel.description && (
+            <div className="bg-white border border-gray-100 rounded-2xl p-5 shadow-sm">
+              <h2 className="text-lg font-bold text-gray-900 mb-2">About {hotel.name}</h2>
+              <p className="text-gray-500 text-sm leading-relaxed whitespace-pre-line">{hotel.description}</p>
+            </div>
+          )}
+
+          {/* Photo gallery — every uploaded/imported photo beyond the hero cover. */}
+          {gallery.length > 0 && (
+            <div>
+              <h2 className="text-lg font-bold text-gray-900 mb-4">Photos</h2>
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                {gallery.map(photo => (
+                  <div key={photo.id} className="aspect-[4/3] rounded-xl overflow-hidden bg-gray-100">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={resolvePhoto(photo, 800)}
+                      alt={hotel.name}
+                      loading="lazy"
+                      className="w-full h-full object-cover"
+                    />
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
           <div className="bg-white border border-gray-100 rounded-2xl p-5 shadow-sm">
             <h2 className="text-lg font-bold text-gray-900 mb-4">Select dates</h2>
             <div className="flex gap-4 flex-wrap">
@@ -346,6 +390,18 @@ export default function GuestBookingPage() {
               <p className="text-sm font-medium text-gray-900">{hotel.address}</p>
             </div>
           </div>
+
+          {/* Guest reviews — imported from Google during onboarding. */}
+          {reviews.length > 0 && (
+            <div>
+              <h2 className="text-lg font-bold text-gray-900 mb-4">Guest reviews</h2>
+              <div className="space-y-4">
+                {reviews.map((r, i) => (
+                  <ReviewCard key={i} review={r} theme={theme} />
+                ))}
+              </div>
+            </div>
+          )}
         </div>
 
         {/* Summary */}
@@ -466,6 +522,38 @@ export default function GuestBookingPage() {
           </div>
         </div>
       )}
+    </div>
+  )
+}
+
+function ReviewCard({ review, theme }: { review: Review; theme: { primary: string } }) {
+  const initial = review.author?.trim().charAt(0).toUpperCase() || '?'
+  return (
+    <div className="bg-white border border-gray-100 rounded-2xl p-5 shadow-sm">
+      <div className="flex items-center gap-3 mb-2">
+        {review.authorPhoto ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={review.authorPhoto} alt={review.author} className="w-9 h-9 rounded-full object-cover" />
+        ) : (
+          <div
+            className="w-9 h-9 rounded-full flex items-center justify-center text-white text-sm font-semibold"
+            style={{ background: theme.primary }}
+          >
+            {initial}
+          </div>
+        )}
+        <div className="min-w-0">
+          <p className="text-sm font-semibold text-gray-900 truncate">{review.author}</p>
+          <div className="flex items-center gap-2 text-xs text-gray-400">
+            <span className="text-amber-400" aria-hidden>
+              {'★'.repeat(Math.round(review.rating))}
+              <span className="text-gray-200">{'★'.repeat(Math.max(0, 5 - Math.round(review.rating)))}</span>
+            </span>
+            {review.relativeTime && <span>{review.relativeTime}</span>}
+          </div>
+        </div>
+      </div>
+      <p className="text-sm text-gray-600 leading-relaxed">{review.text}</p>
     </div>
   )
 }
