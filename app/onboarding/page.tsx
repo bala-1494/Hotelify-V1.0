@@ -526,6 +526,7 @@ export default function OnboardingPage() {
                 summary={summary}
                 onChange={setSummary}
                 imported={imported.description ?? ''}
+                hotel={imported}
               />
             )}
 
@@ -691,7 +692,40 @@ function PhotosStep({ photos, cover, onToggle, onSetCover }: {
   )
 }
 
-function StoryStep({ summary, onChange, imported }: { summary: string; onChange: (v: string) => void; imported: string }) {
+function StoryStep({ summary, onChange, imported, hotel }: { summary: string; onChange: (v: string) => void; imported: string; hotel: Hotel }) {
+  const [generating, setGenerating] = useState(false)
+  const [aiError, setAiError] = useState('')
+  const [highlights, setHighlights] = useState<string[]>([])
+
+  const generate = async () => {
+    if (generating) return
+    setGenerating(true)
+    setAiError('')
+    try {
+      const res = await apiFetch('/api/hotels/describe', {
+        method: 'POST',
+        body: JSON.stringify({
+          name: hotel.name,
+          address: hotel.address,
+          rating: hotel.rating,
+          totalRatings: hotel.totalRatings,
+          priceLevel: hotel.priceLevel,
+          types: hotel.types,
+          editorialSummary: hotel.description,
+          reviews: (hotel.reviews ?? []).map(r => ({ rating: r.rating, text: r.text })),
+        }),
+      })
+      const data = await res.json()
+      if (!res.ok) throw new Error(data?.error || 'Could not generate a description')
+      if (data.summary) onChange(String(data.summary).slice(0, 400))
+      setHighlights(Array.isArray(data.highlights) ? data.highlights : [])
+    } catch (e: any) {
+      setAiError(e.message || 'Could not generate a description. Please try again.')
+    } finally {
+      setGenerating(false)
+    }
+  }
+
   return (
     <section>
       <h2 className="text-[23px] font-extrabold tracking-tight text-gray-900">Tell guests your story</h2>
@@ -708,6 +742,14 @@ function StoryStep({ summary, onChange, imported }: { summary: string; onChange:
           className="w-full border-[1.5px] border-gray-200 rounded-xl p-3.5 text-sm leading-relaxed focus:border-primary focus:outline-none resize-y"
         />
         <div className="flex flex-wrap gap-2 mt-3">
+          <button
+            onClick={generate}
+            disabled={generating}
+            className="text-xs font-semibold text-white bg-primary px-3 py-1.5 rounded-full disabled:opacity-60 inline-flex items-center gap-1.5"
+          >
+            {generating && <span className="w-3 h-3 border-2 border-white border-t-transparent rounded-full animate-spin" />}
+            {generating ? 'Writing…' : '✦ Write with AI'}
+          </button>
           <button
             onClick={() => onChange(`${summary.trim()} We can't wait to host you.`.slice(0, 400))}
             className="text-xs font-semibold text-primary bg-primary-pale px-3 py-1.5 rounded-full"
@@ -727,8 +769,19 @@ function StoryStep({ summary, onChange, imported }: { summary: string; onChange:
             Reset to imported
           </button>
         </div>
+        {aiError && <p className="text-[11px] text-red-500 mt-3">{aiError}</p>}
+        {highlights.length > 0 && (
+          <div className="mt-4">
+            <span className="text-xs font-semibold text-gray-500">AI-suggested highlights</span>
+            <div className="flex flex-wrap gap-1.5 mt-2">
+              {highlights.map((h, i) => (
+                <span key={i} className="text-[11px] font-medium text-gray-600 bg-gray-100 px-2.5 py-1 rounded-full">{h}</span>
+              ))}
+            </div>
+          </div>
+        )}
         <p className="text-[11px] text-gray-400 mt-3">
-          Tip: the ✦ suggestions tidy your text locally — AI-written descriptions are coming soon.
+          Tip: ✦ Write with AI drafts a summary from your Google listing — always review and edit before publishing.
         </p>
       </div>
     </section>

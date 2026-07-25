@@ -7,6 +7,8 @@ AI-powered hotel management software. Import any hotel from Google Maps and gene
 - **Framework**: Next.js 14 (App Router, TypeScript)
 - **Styling**: Tailwind CSS — red (`#C41E3A`) and white theme
 - **APIs**: Google Places API (Place Details, Find Place, Photo proxy)
+- **AI**: Anthropic Claude (`@anthropic-ai/sdk`), server-side only. Agents are thin
+  API routes that call Claude and log every run — see **AI agents** below.
 - **Storage**: Supabase (Postgres + Storage). All DB access is server-side via the
   service-role key through API routes — the client never touches Supabase directly.
 
@@ -29,7 +31,8 @@ opt-in id lists (`view_option_ids` / `meal_option_ids`) — the room editor writ
 these, so this migration is REQUIRED for room-type saves to persist.
 `0004_room_occupancy_bed.sql` adds `max_occupancy` + `bed_note` to `room_types` (additive,
 safe defaults) so the onboarding wizard's per-room "Max guests" and "Bed & size" fields
-persist. RLS is on with no
+persist. `0005_agent_runs.sql` adds the `agent_runs` audit table (the AI-agent observability
+log — see **AI agents** below); it's standalone with no FKs. RLS is on with no
 public policies; the app reads/writes only through the service-role client
 (`lib/supabase/server.ts`). All DB helpers live in `lib/db.ts`. Custom photo uploads go
 to the `hotel-photos` Storage bucket.
@@ -88,6 +91,24 @@ effects, `memberships`, `rooms`, `notifications`, and NEW `bookings` with
 - **Phase-2 scaffold (S2.7):** `app/checkin/[token]` stub, `rooms.status` board
   (dirty→cleaning→ready), `seedRoomsFromTypes()`. No full ID-upload loop.
 
+### AI agents
+AI agents are thin API routes that call Claude via the shared foundation in
+`lib/ai/claude.ts`. That wrapper sends one JSON-output request and writes **one row per
+call** to the `agent_runs` table (`0005_agent_runs.sql`): agent name, model, status,
+token usage, latency, and the exact `input`/`output` — on both success and failure. This
+is the single place to answer "what ran, on what model, at what cost, with what I/O"
+(query it in the Supabase SQL editor). Output is parsed with a tolerant JSON extractor
+(`extractJson`), so it doesn't depend on any newer structured-output API field being
+enabled. Requires `ANTHROPIC_API_KEY`.
+
+- **Agent 1 — property description (S-AI.1):** `lib/ai/describe.ts` +
+  `POST /api/hotels/describe`. Turns imported Google Places data (name, rating, reviews,
+  price level, type) into `{ summary, tagline, highlights }`. Single-shot, no tools,
+  defaults to `claude-haiku-4-5` (override with `AI_DESCRIBE_MODEL`). Wired into the
+  onboarding **Your story** step as the "✦ Write with AI" button — it produces a DRAFT
+  the owner edits before publishing, so it never writes to the DB itself (content-half
+  write boundary; the summary lands in `hotels.description` only at Publish, as before).
+
 ### API Routes
 | Route | Method | Purpose |
 |---|---|---|
@@ -96,6 +117,7 @@ effects, `memberships`, `rooms`, `notifications`, and NEW `bookings` with
 | `/api/me` | GET | Membership (hotelId + role) for the signed-in email |
 | `/api/hotels` | GET/POST | Owner's hotel / create hotel (1-per-owner) |
 | `/api/hotels/[id]` | GET/PATCH | Full hotel / edit fields, theme, publish |
+| `/api/hotels/describe` | POST | AI: draft summary/tagline/highlights from Places data |
 | `/api/hotels/[id]/room-types` | PUT | Replace room-type set (incl. availability) |
 | `/api/hotels/[id]/photos` | PUT | Reorder / hide / set-cover metadata |
 | `/api/hotels/[id]/photos/upload` | POST | Upload custom photo to Storage |
@@ -160,6 +182,8 @@ GOOGLE_MAPS_API_KEY=               # server-side — Places API + photo proxy
 NEXT_PUBLIC_GOOGLE_MAPS_API_KEY=   # client-side — Maps Embed iframe
 SUPABASE_URL=                      # server-side — Supabase project URL
 SUPABASE_SERVICE_ROLE_KEY=         # server-side ONLY — never expose to client
+ANTHROPIC_API_KEY=                 # server-side ONLY — AI agents (description generator)
+AI_DESCRIBE_MODEL=                 # optional — override the description model (default claude-haiku-4-5)
 ```
 
 The two Maps keys can be the same. Restrict the server key to Places API; restrict the
@@ -171,9 +195,10 @@ public key to Maps Embed API.
 npm install
 cp .env.example .env.local
 # Add API keys + Supabase URL/service-role key to .env.local
-# Run supabase/migrations 0001_foundation.sql → 0002_operations.sql → 0003_shared_price_options.sql → 0004_room_occupancy_bed.sql in the SQL editor
+# Run supabase/migrations 0001_foundation.sql → 0002_operations.sql → 0003_shared_price_options.sql → 0004_room_occupancy_bed.sql → 0005_agent_runs.sql in the SQL editor
 # (0003 is REQUIRED — without it, room-type / add-on edits fail to persist)
 # (0004 is REQUIRED for the onboarding wizard's per-room Max guests + Bed & size fields to persist)
+# (0005 adds the agent_runs AI-observability log — REQUIRED before using the AI description agent)
 # Create a public Storage bucket named `hotel-photos`
 # (optional) Run supabase/seed_dev.sql after onboarding for mock staff + bookings
 npm run dev
@@ -199,15 +224,18 @@ permissions, setup-wizard progress + persistence, `replaceRoomTypes` persistence
 the `RoomTypesEditor` (amenity chips, presets, blank-add, per-room bed note),
 the rupee price-level rendering, the wizard Rooms step (buffer-then-save-once —
 edits don't hit the API until "Confirm & continue" — the sticky live preview, and
-the save-error surface), and the publish celebration (`PublishedCelebration` plus
-the console's publish→celebration handoff).
+the save-error surface), the publish celebration (`PublishedCelebration` plus
+the console's publish→celebration handoff), and the AI description agent's pure
+helpers (`extractJson`, `buildDescribeUserText`, `normalizeDescribeOutput`).
 
 ## Roadmap
 
 - [ ] Real Google OAuth (NextAuth.js)
 - [x] Database persistence (Supabase)
 - [x] Booking inbox + accept/reject + manual bookings + team roles
-- [ ] AI-generated room/property descriptions
+- [x] AI-generated property descriptions (onboarding "✦ Write with AI" — `describe` agent)
+- [ ] AI-generated room descriptions
+- [ ] AI email→booking intake agent (planned — reuses the `agent_runs` foundation)
 - [ ] Booking engine integration
 - [ ] Multi-property analytics dashboard
 - [ ] White-label hotel page export
