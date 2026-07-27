@@ -20,6 +20,7 @@ export default function DashboardPage() {
   const { user, hotelId, loading, membershipLoading } = useAuth()
   const router = useRouter()
   const [isWelcome, setIsWelcome] = useState(false)
+  const [coverFailed, setCoverFailed] = useState(false)
   const { hotels, loaded } = useHotels()
 
   useEffect(() => {
@@ -77,12 +78,13 @@ export default function DashboardPage() {
           onClick={() => router.push(`/hotel/${hotel.id}`)}
           className="bg-white rounded-2xl overflow-hidden shadow-sm border border-gray-100 hover:shadow-md transition-shadow cursor-pointer md:flex"
         >
-          {hotel.photoReferences[0] ? (
+          {hotel.photoReferences[0] && !coverFailed ? (
             <div className="md:w-72 h-48 md:h-auto bg-gray-100 overflow-hidden flex-shrink-0">
               <img
                 src={photoUrl(hotel.photoReferences[0], 600)}
                 alt={hotel.name}
                 className="w-full h-full object-cover"
+                onError={() => setCoverFailed(true)}
               />
             </div>
           ) : (
