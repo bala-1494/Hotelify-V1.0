@@ -66,8 +66,10 @@ export default function LoginPage() {
             <span className="text-primary font-bold text-2xl tracking-tight">hotelify</span>
           </div>
 
-          <h2 className="text-3xl font-bold text-gray-900 mb-2">Welcome back</h2>
-          <p className="text-gray-400 mb-10">Sign in to your hotel management dashboard</p>
+          <h2 className="text-3xl font-bold text-gray-900 mb-2">Sign in to Hotelify</h2>
+          <p className="text-gray-400 mb-10">
+            New here? Sign in with any email to create your account and start onboarding.
+          </p>
 
           <form onSubmit={handleSubmit} className="space-y-5">
             <div>
@@ -125,8 +127,8 @@ export default function LoginPage() {
 
           <div className="mt-8 p-4 bg-gray-50 rounded-xl">
             <p className="text-xs text-gray-400 text-center">
-              <span className="font-medium text-gray-600">Demo account:</span>{' '}
-              admin@hotelify.com
+              <span className="font-medium text-gray-600">Any email</span> works — use the default
+              password <span className="font-mono text-gray-600">saldin@123</span> to sign in.
             </p>
           </div>
         </div>

@@ -8,12 +8,23 @@ interface User {
   name: string
 }
 
-// Default demo credentials for username/password sign-in. Swap this for a real
-// NextAuth session / credential provider when ready.
-const DEMO_CREDENTIALS = {
-  email: 'admin@hotelify.com',
-  password: 'saldin@123',
-  name: 'Admin',
+// Shared default password every account signs in with. Any email works as long
+// as it's paired with this password — a brand-new email has no membership yet,
+// so the root router sends it to /onboarding to start a fresh account. Swap this
+// for a real NextAuth session / credential provider (per-user passwords) later.
+const DEFAULT_PASSWORD = 'saldin@123'
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+
+// Friendly display name derived from the email local-part (e.g.
+// "jane.doe@acme.com" -> "Jane Doe"), used until real profiles exist.
+function nameFromEmail(email: string): string {
+  const local = email.split('@')[0]
+  const words = local
+    .split(/[._\-+]+/)
+    .filter(Boolean)
+    .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+  return words.join(' ') || local
 }
 
 interface AuthContextType {
@@ -83,13 +94,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const signIn = (email: string, password: string): string | null => {
     const normalizedEmail = email.trim().toLowerCase()
-    if (
-      normalizedEmail !== DEMO_CREDENTIALS.email ||
-      password !== DEMO_CREDENTIALS.password
-    ) {
-      return 'Invalid email or password'
+    if (!EMAIL_RE.test(normalizedEmail)) {
+      return 'Enter a valid email address'
     }
-    const authedUser: User = { email: DEMO_CREDENTIALS.email, name: DEMO_CREDENTIALS.name }
+    // Any email is accepted — accounts are created on first sign-in — as long as
+    // it uses the shared default password.
+    if (password !== DEFAULT_PASSWORD) {
+      return 'Incorrect password'
+    }
+    const authedUser: User = { email: normalizedEmail, name: nameFromEmail(normalizedEmail) }
     setUser(authedUser)
     localStorage.setItem('hotelify_user', JSON.stringify(authedUser))
     loadMembership(authedUser.email)
