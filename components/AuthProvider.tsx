@@ -8,6 +8,14 @@ interface User {
   name: string
 }
 
+// Default demo credentials for username/password sign-in. Swap this for a real
+// NextAuth session / credential provider when ready.
+const DEMO_CREDENTIALS = {
+  email: 'admin@hotelify.com',
+  password: 'saldin@123',
+  name: 'Admin',
+}
+
 interface AuthContextType {
   user: User | null
   // The hotel this user is a member of (owns/manages), if any, and their role
@@ -15,7 +23,9 @@ interface AuthContextType {
   // owner has completed onboarding (created their hotel).
   hotelId: string | null
   role: Role | null
-  signIn: () => void
+  // Validate email/password against the demo credentials. Returns null on
+  // success or an error message on failure.
+  signIn: (email: string, password: string) => string | null
   signOut: () => void
   // Re-fetch membership after onboarding creates the hotel.
   refreshMembership: () => Promise<void>
@@ -27,7 +37,7 @@ const AuthContext = createContext<AuthContextType>({
   user: null,
   hotelId: null,
   role: null,
-  signIn: () => {},
+  signIn: () => null,
   signOut: () => {},
   refreshMembership: async () => {},
   loading: true,
@@ -71,11 +81,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setLoading(false)
   }, [loadMembership])
 
-  const signIn = () => {
-    const mockUser: User = { email: 'admin@hotelify.com', name: 'Admin' }
-    setUser(mockUser)
-    localStorage.setItem('hotelify_user', JSON.stringify(mockUser))
-    loadMembership(mockUser.email)
+  const signIn = (email: string, password: string): string | null => {
+    const normalizedEmail = email.trim().toLowerCase()
+    if (
+      normalizedEmail !== DEMO_CREDENTIALS.email ||
+      password !== DEMO_CREDENTIALS.password
+    ) {
+      return 'Invalid email or password'
+    }
+    const authedUser: User = { email: DEMO_CREDENTIALS.email, name: DEMO_CREDENTIALS.name }
+    setUser(authedUser)
+    localStorage.setItem('hotelify_user', JSON.stringify(authedUser))
+    loadMembership(authedUser.email)
+    return null
   }
 
   const signOut = () => {
